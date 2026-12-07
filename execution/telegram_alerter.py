@@ -27,50 +27,6 @@ def get_next_business_day(date_obj, add_days=1):
             added += 1
     return current
 
-def generate_tenglish_reasoning(status, top_pick, is_clash, num_open_ipos):
-    if status == "INVALID":
-        if is_clash:
-            return "• Ee roju open unna IPOs ki apply cheyakudadhu. Endukante, multiple IPOs okesari open unnai. Okavela vatiki apply chesthe, mee dabbulu (funds) ekkuva rojulapatu block aypothayi. Ippudu risk theeskuni funds block cheskovadam kante, next week oche manchi IPOs kosam money save cheskovadam chala better. So, ivanni skip cheseyandi."
-        else:
-            if num_open_ipos == 1:
-                return "• Present ga open unna ee okka IPO lo kooda manchi GMP (Grey Market Premium) ledu. GMP thakkuva undi ante, listing roju profit oche chances chala thakkuva, sometimes loss kuda ravochu. Dabbulu waste cheskokunda, safe ga undandi. Ee IPO ni skip cheseyandi."
-            else:
-                return "• Present ga open unna ye IPO lo kooda manchi GMP (Grey Market Premium) ledu. GMP thakkuva undi ante, listing roju profit oche chances chala thakkuva, sometimes loss kuda ravochu. Dabbulu waste cheskokunda, safe ga undandi. Ee IPOs anni skip cheseyandi."
-    else:
-        # VALID Top Pick
-        comp = top_pick.get('Company', 'Ee')
-        gmp = top_pick.get('Expected_Gain_Pct', 0.0)
-        
-        # Safely parse size and retail sub, defaulting to 0 if '-'
-        try:
-            size_str = str(top_pick.get('Issue_Size_Cr', '0')).replace(',', '')
-            size = float(size_str) if size_str != '-' else 0.0
-        except ValueError:
-            size = 0.0
-            
-        try:
-            ret_str = str(top_pick.get('Retail_Sub', '0')).replace(',', '')
-            ret_sub = float(ret_str) if ret_str != '-' else 0.0
-        except ValueError:
-            ret_sub = 0.0
-            
-        c_date = top_pick.get('Close_Date', '')
-
-        p1 = f"• *{comp}* IPO lo apply cheyadaniki main reason enti ante, deeni GMP chala strong ga {gmp}% undi. Ante listing roju manchi profit expect cheyochu."
-        
-        if size >= 100.0 and ret_sub < 30.0:
-            p2 = f"• Inko plus point enti ante, ee IPO issue size peddadi (₹{size}Cr), mariyu retail quota inka {ret_sub}x mathrame subscribe ayindi. Kabatti manaku allotment oche chances chala ekkuva untayi!"
-        elif size >= 100.0 and ret_sub >= 30.0:
-            p2 = f"• Ee IPO issue size peddadi (₹{size}Cr) aina kooda, retail quota already {ret_sub}x heavy ga subscribe aypoyindi. Allotment chance thakkuva unna, demand heavy ga undi kabatti kachithanga try cheyali!"
-        elif size < 100.0 and ret_sub < 30.0:
-            p2 = f"• Idi oka chinna IPO (Size: ₹{size}Cr), kani retail quota inka {ret_sub}x mathrame subscribe ayindi. Competition inka peragakamunde apply chesthe allotment chance manchiga untundi!"
-        else: # size < 100.0 and ret_sub >= 30.0
-            p2 = f"• Ee IPO issue size chala chinnadi (₹{size}Cr), mariyu retail quota already {ret_sub}x chala heavy ga subscribe ayindi. Allotment oche chance chala thakkuva unna kooda, list ayithe mathram super profits isthundi kabatti try cheyali."
-        
-        p3 = f"• Ee IPO close date {c_date}. Meeru ippudu apply chesthe, allotment tarvata just 2-3 working days lo mee capital unblock aypothundi. So, mee money ekkuva rojulapatu stuck aypodu."
-        
-        return f"{p1}\n{p2}\n{p3}"
-
 def main():
     json_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ipo_data.json')
     if not os.path.exists(json_path):
@@ -133,19 +89,10 @@ def main():
             elif not is_clash and gain >= 25.0:
                 qualified_ipos.append(ipo)
 
-    # Rank qualified IPOs
+    # Rank qualified IPOs (Primary: Issue Size Desc, Secondary: Retail Sub Asc)
     if qualified_ipos:
-        # Primary: Issue Size (Desc), Secondary: Retail Sub (Asc)
         qualified_ipos.sort(key=lambda x: (x.get('Issue_Size_Cr', 0), -x.get('Retail_Sub', 0)), reverse=True)
-        top_pick = qualified_ipos[0]
-        status = "VALID"
-    else:
-        top_pick = None
-        status = "INVALID"
 
-    # Generate deterministic Tenglish reasoning
-    reasoning_tenglish = generate_tenglish_reasoning(status, top_pick, is_clash, len(open_ipos))
-            
     # Format Telegram Alert (Convert UTC to IST: +5:30)
     utc_now = datetime.now(timezone.utc)
     ist_now = utc_now + timedelta(hours=5, minutes=30)
@@ -189,7 +136,7 @@ def main():
     # --- MAINBOARD SECTION ---
     msg += f"📋 *CURRENTLY OPEN MAINBOARD IPOs*\n\n"
     if not open_main:
-        msg += "Today there are no open Mainboard IPOs.\n\n"
+        msg += "No open Mainboard IPOs today.\n\n"
     else:
         for ipo in open_main:
             is_qual = ipo in qual_main
@@ -200,34 +147,12 @@ def main():
     if qual_sme:
         for ipo in qual_sme:
             msg += format_ipo_block(ipo, True, "")
+    elif not open_sme:
+        msg += "No open SME IPOs today.\n\n"
     else:
-        if not open_sme:
-            msg += "Today there are no open SME IPOs.\n\n"
-        else:
-            sme_names = [ipo['Company'] for ipo in open_sme]
-            if len(sme_names) > 2:
-                names_str = f"{sme_names[0]} and {sme_names[1]}"
-            elif len(sme_names) == 2:
-                names_str = f"{sme_names[0]} and {sme_names[1]}"
-            else:
-                names_str = f"{sme_names[0]}"
-                
-            count_str = str(len(sme_names))
-            msg += f"No open SME IPOs on {today_str} meet the 50% GMP threshold for a successful listing strategy.\n\n"
-            msg += f"All {count_str} currently open SME IPOs, including {names_str}, are marked as \"FAILED\" due to low Grey Market Premiums.\n\n"
-            msg += "The alert advises against applying to avoid unnecessary fund blocking until better opportunities arise next week.\n\n"
+        msg += f"❌ {len(open_sme)} open SME IPO(s) — GMP < 50%.\n\n"
 
-    # --- REASONING SECTION ---
-    if qualified_ipos:
-        msg += f"💡 *Enduku ee IPOs select chesam (Reason):*\n"
-        msg += reasoning_tenglish
-    else:
-        if open_main:
-            msg += f"⚠️ *Conclusion & Reason:*\n"
-            msg += f"Present ga apply cheyadaniki ye okka manchi IPO kuda ledu brother. Money safe ga unchandi, apply cheyoddu.\n\n"
-            msg += f"💡 *Enduku apply cheyoddu (Reason):*\n"
-            msg += reasoning_tenglish
-
+    msg = msg.strip()
     print(msg)
 
     # Send to Telegram

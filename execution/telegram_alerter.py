@@ -128,10 +128,19 @@ def main():
 
     msg = f"🎯 *Hourly IPO Strategy Alert* ({current_time})\n\n"
     
-    open_main = [i for i in open_ipos if i.get('IPO_Type', 'Mainboard') == 'Mainboard']
+    by_profit_desc = lambda x: (x.get('Est_Profit_Rs') or 0, x.get('Expected_Gain_Pct') or 0)
+    open_main = sorted(
+        [i for i in open_ipos if i.get('IPO_Type', 'Mainboard') == 'Mainboard'],
+        key=by_profit_desc,
+        reverse=True,
+    )
     open_sme = [i for i in open_ipos if i.get('IPO_Type', 'Mainboard') == 'SME']
     qual_main = [i for i in qualified_ipos if i.get('IPO_Type', 'Mainboard') == 'Mainboard']
-    qual_sme = [i for i in qualified_ipos if i.get('IPO_Type', 'Mainboard') == 'SME']
+    qual_sme = sorted(
+        [i for i in qualified_ipos if i.get('IPO_Type', 'Mainboard') == 'SME'],
+        key=by_profit_desc,
+        reverse=True,
+    )
 
     # --- MAINBOARD SECTION ---
     msg += f"📋 *CURRENTLY OPEN MAINBOARD IPOs*\n\n"
